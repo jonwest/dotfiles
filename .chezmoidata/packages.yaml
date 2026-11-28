@@ -30,6 +30,7 @@ packages:
     - docker-compose
     - easyeffects
     - kio-extras
+    - kitty
     - lsp-plugins
     - lutris
     - python-pip
