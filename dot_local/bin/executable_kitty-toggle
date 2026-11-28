@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# kitty-toggle - Guake-style toggle for Kitty on KDE Plasma 6 (Wayland/X11).
+#
+#   * Kitty not running       -> launch it
+#   * A Kitty window focused  -> minimize all Kitty windows
+#   * Otherwise               -> raise + focus the most recently used one,
+#                                keeping its position and size
+#
+# Uses only what Plasma already ships: KWin's scripting API via qdbus6.
+
+SCRIPT_NAME="kitty-toggle"
+
+if ! pgrep -x kitty >/dev/null; then
+    setsid -f kitty >/dev/null 2>&1
+    exit 0
+fi
+
+JS="$(mktemp --suffix=.js)"
+trap 'rm -f "$JS"' EXIT
+
+cat >"$JS" <<'JSEOF'
+// Kitty's Wayland app-id and X11 WM_CLASS are both "kitty" (lowercase)
+const terms = workspace.windowList().filter(
+    w => w.resourceClass === "kitty" && w.normalWindow);
+
+if (terms.length) {
+    if (terms.some(w => w === workspace.activeWindow)) {
+        terms.forEach(w => { w.minimized = true; });
+    } else {
+        // windowList() is in stacking order, so the last entry was used most recently
+        const visible = terms.filter(w => !w.minimized);
+        const pool = visible.length ? visible : terms;
+        const target = pool[pool.length - 1];
+        target.minimized = false;
+        workspace.activeWindow = target;
+    }
+}
+JSEOF
+
+# Clear any leftover copy, load, run, unload
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$SCRIPT_NAME" >/dev/null 2>&1
+ID="$(qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.loadScript "$JS" "$SCRIPT_NAME")"
+if [ -z "$ID" ] || [ "$ID" -lt 0 ] 2>/dev/null; then
+    notify-send "kitty-toggle" "KWin refused to load the toggle script" 2>/dev/null
+    exit 1
+fi
+qdbus6 org.kde.KWin "/Scripting/Script$ID" org.kde.kwin.Script.run >/dev/null
+qdbus6 org.kde.KWin /Scripting org.kde.kwin.Scripting.unloadScript "$SCRIPT_NAME" >/dev/null
