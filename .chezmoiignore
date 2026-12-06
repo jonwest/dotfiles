@@ -2,4 +2,6 @@
 install-cachyos-packages.sh
 .config/kitty
 .local/bin/kitty-toggle
+.local/bin/create-menu-shortcut
+.local/share/kio
 {{- end }}

@@ -1,0 +1,14 @@
+# Dolphin right-click action: "Create menu shortcut" on programs, scripts
+# and AppImages. Runs ~/.local/bin/create-menu-shortcut.
+# Plasma 6 only loads service menus that are executable, hence the
+# executable_ prefix in the chezmoi source.
+[Desktop Entry]
+Type=Service
+MimeType=application/x-executable;application/x-pie-executable;application/x-sharedlib;application/x-shellscript;application/vnd.appimage;application/x-iso9660-appimage;text/x-python;text/x-python3;
+Actions=createMenuShortcut
+X-KDE-Priority=TopLevel
+
+[Desktop Action createMenuShortcut]
+Name=Create menu shortcut
+Icon=list-add
+Exec=sh -c '"$HOME/.local/bin/create-menu-shortcut" "$1"' sh %f
