@@ -29,6 +29,7 @@ packages:
     - docker
     - docker-compose
     - easyeffects
+    - kdialog
     - kio-extras
     - kitty
     - lsp-plugins

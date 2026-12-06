@@ -31,3 +31,12 @@ pkgadd bat                            # asks whether it belongs on Termux
 Before installing, `pkgadd` looks the name up in the Arch/AUR and Termux repos. If one side doesn't have it, it lists similar names and lets you pick one, type another, or skip that OS. Pass `--no-check` to skip the lookup.
 
 Other machines pick it up on their next `chezmoi update`.
+
+# Dolphin: Create menu shortcut
+
+Right-click a program, script or AppImage in Dolphin and pick **Create menu shortcut**. It asks for a name, an icon (Cancel keeps a generic one), a menu category and, for scripts, whether to open a terminal. It then writes `~/.local/share/applications/<name>.desktop` and refreshes the menu. To remove a shortcut, delete that file (or right-click it in the menu and use Edit Application).
+
+- Action: `~/.local/share/kio/servicemenus/create-menu-shortcut.desktop` (Plasma 6 needs it executable)
+- Script: `~/.local/bin/create-menu-shortcut`, which also works from a terminal: `create-menu-shortcut ~/Apps/Foo.AppImage`
+
+If the action doesn't appear right away, restart Dolphin.

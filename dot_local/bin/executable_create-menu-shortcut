@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# create-menu-shortcut - add an application-menu launcher for a program.
+#
+#   create-menu-shortcut /path/to/program
+#
+# Asks (with kdialog) for a name, an icon, a menu category and, for scripts,
+# whether to run in a terminal. Then writes
+#   ~/.local/share/applications/<name>.desktop
+# and refreshes the menu with kbuildsycoca6. Delete that file to remove it.
+#
+# Dolphin runs this from the right-click "Create menu shortcut" action
+# (~/.local/share/kio/servicemenus/create-menu-shortcut.desktop).
+
+set -euo pipefail
+
+TITLE="Create menu shortcut"
+APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+fail() {
+    kdialog --title "$TITLE" --error "$1" 2>/dev/null || echo "$TITLE: $1" >&2
+    exit 1
+}
+
+[[ $# -eq 1 ]] || fail "Usage: create-menu-shortcut /path/to/program"
+command -v kdialog >/dev/null || { echo "create-menu-shortcut: kdialog is not installed" >&2; exit 1; }
+
+target="$(realpath -- "$1")" || fail "Can't find $1"
+[[ -f $target ]] || fail "$target is not a file."
+
+# The menu can only launch it if it's executable (AppImages often aren't yet).
+if [[ ! -x $target ]]; then
+    kdialog --title "$TITLE" --yesno "$(basename -- "$target") is not executable."$'\n\n'"Make it executable?" \
+        || exit 0
+    chmod +x -- "$target" || fail "Couldn't make $target executable."
+fi
+
+# ---- Name: file name without extension or a trailing version/arch suffix ----
+base="$(basename -- "$target")"
+default_name="${base%.*}"
+[[ -n $default_name ]] || default_name="$base"
+default_name="$(sed -E 's/[-_. ](v?[0-9]+(\.[0-9]+)+.*|x86_64.*|amd64.*|linux.*)$//I' <<<"$default_name")"
+[[ -n $default_name ]] || default_name="${base%.*}"
+
+name="$(kdialog --title "$TITLE" --inputbox "Name shown in the menu:" "$default_name")" || exit 0
+name="$(tr -d '\n' <<<"$name")"
+[[ -n ${name// /} ]] || fail "The name can't be empty."
+
+# ---- Icon: KDE's icon picker (its "Browse..." button takes an image file) ----
+icon="$(kdialog --title "$TITLE: icon (Cancel = default)" --geticon Applications 2>/dev/null || true)"
+[[ -n $icon ]] || icon="application-x-executable"
+
+# ---- Category: where it lands in the menu ----
+category="$(kdialog --title "$TITLE" --default "Utility" --combobox "Menu category:" \
+    Utility Development Game Graphics Network AudioVideo Office Settings System Education)" || exit 0
+
+# ---- Terminal: only worth asking for scripts ----
+terminal=false
+case "$(file --brief --mime-type -- "$target")" in
+    text/*|application/x-shellscript)
+        kdialog --title "$TITLE" --yesno "Run it in a terminal window?" && terminal=true ;;
+esac
+
+# ---- Escaping (Desktop Entry spec) ----
+# A plain string value: backslash, newline, tab, CR must be escaped.
+esc_value() {
+    local s=${1//\\/\\\\}
+    s=${s//$'\n'/\\n}; s=${s//$'\t'/\\t}; s=${s//$'\r'/\\r}
+    printf '%s' "$s"
+}
+# An Exec argument: double-quote it, backslash-escape " ` $ \ inside, and
+# double %; then apply the plain-string escaping on top.
+esc_exec_arg() {
+    local s=$1
+    s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//\`/\\\`}; s=${s//\$/\\\$}
+    s=${s//%/%%}
+    esc_value "\"$s\""
+}
+
+# ---- File name: lowercase slug of the name ----
+slug="$(tr '[:upper:]' '[:lower:]' <<<"$name" | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+[[ -n $slug ]] || slug="shortcut"
+mkdir -p -- "$APPS_DIR"
+desktop="$APPS_DIR/$slug.desktop"
+
+if [[ -e $desktop ]]; then
+    kdialog --title "$TITLE" --warningyesno "$desktop already exists."$'\n\n'"Replace it?" || exit 0
+fi
+
+cat >"$desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=$(esc_value "$name")
+Exec=$(esc_exec_arg "$target")
+TryExec=$(esc_value "$target")
+Path=$(esc_value "$(dirname -- "$target")")
+Icon=$(esc_value "$icon")
+Terminal=$terminal
+Categories=$category;
+X-Created-By=create-menu-shortcut
+DESKTOP
+chmod +x -- "$desktop"   # KDE treats executable .desktop files as trusted
+
+kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+
+kdialog --title "$TITLE" --passivepopup "Added \"$name\" to the $category menu." 4 2>/dev/null || true
