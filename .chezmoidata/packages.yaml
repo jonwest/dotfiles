@@ -26,6 +26,7 @@ packages:
 
   desktop:
     - brave-bin
+    - claude-code
     - docker
     - docker-compose
     - easyeffects
